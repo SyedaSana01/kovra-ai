@@ -1,0 +1,92 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: kovra-postgres
+    environment:
+      POSTGRES_USER: kovra
+      POSTGRES_PASSWORD: kovra_dev_password
+      POSTGRES_DB: kovra
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./supabase/migrations/0001_initial_schema.sql:/docker-entrypoint-initdb.d/0001_initial_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kovra -d kovra"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: kovra-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: kovra-backend
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+asyncpg://kovra:kovra_dev_password@postgres:5432/kovra
+      DATABASE_SYNC_URL: postgresql+psycopg://kovra:kovra_dev_password@postgres:5432/kovra
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      TASK_EXECUTION_MODE: celery
+      LOCAL_STORAGE_DIR: /app/storage_data
+    ports:
+      - "8000:8000"
+    volumes:
+      - storage_data:/app/storage_data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: kovra-worker
+    command: celery -A app.workers.celery_app worker --loglevel=info -Q kovra_default,kovra_ingestion,kovra_evaluation
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+asyncpg://kovra:kovra_dev_password@postgres:5432/kovra
+      DATABASE_SYNC_URL: postgresql+psycopg://kovra:kovra_dev_password@postgres:5432/kovra
+      REDIS_URL: redis://redis:6379/0
+      LOCAL_STORAGE_DIR: /app/storage_data
+    volumes:
+      - storage_data:/app/storage_data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    container_name: kovra-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  storage_data:

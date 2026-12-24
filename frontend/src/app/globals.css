@@ -1,0 +1,113 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 224 71% 4%;
+    --card: 0 0% 100%;
+    --card-foreground: 224 71% 4%;
+    --primary: 221 83% 53%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 220 9% 18%;
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 9% 46%;
+    --accent: 220 14% 94%;
+    --accent-foreground: 224 71% 4%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 220 13% 91%;
+    --input: 220 13% 91%;
+    --ring: 221 83% 53%;
+    --radius: 0.6rem;
+  }
+
+  .dark {
+    --background: 224 25% 6%;
+    --foreground: 210 20% 96%;
+    --card: 224 24% 8%;
+    --card-foreground: 210 20% 96%;
+    --primary: 217 91% 60%;
+    --primary-foreground: 224 25% 6%;
+    --secondary: 222 20% 14%;
+    --secondary-foreground: 210 20% 94%;
+    --muted: 222 20% 13%;
+    --muted-foreground: 217 14% 62%;
+    --accent: 222 20% 15%;
+    --accent-foreground: 210 20% 96%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 222 18% 16%;
+    --input: 222 18% 18%;
+    --ring: 217 91% 60%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+/* Refined scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--border));
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.45);
+}
+
+/* Markdown prose inside chat bubbles */
+.kovra-prose p {
+  @apply mb-3 last:mb-0 leading-relaxed;
+}
+.kovra-prose ul, .kovra-prose ol {
+  @apply mb-3 ml-5 space-y-1;
+}
+.kovra-prose ul {
+  @apply list-disc;
+}
+.kovra-prose ol {
+  @apply list-decimal;
+}
+.kovra-prose h1, .kovra-prose h2, .kovra-prose h3 {
+  @apply font-semibold tracking-tight mt-4 mb-2 first:mt-0;
+}
+.kovra-prose h3 {
+  @apply text-sm;
+}
+.kovra-prose code {
+  @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em];
+}
+.kovra-prose pre {
+  @apply my-3 overflow-x-auto rounded-lg border bg-muted/60 p-3 font-mono text-xs;
+}
+.kovra-prose pre code {
+  @apply bg-transparent p-0;
+}
+.kovra-prose table {
+  @apply my-3 w-full border-collapse text-xs;
+}
+.kovra-prose th, .kovra-prose td {
+  @apply border px-2.5 py-1.5 text-left;
+}
+.kovra-prose th {
+  @apply bg-muted/60 font-medium;
+}
+.kovra-prose blockquote {
+  @apply border-l-2 border-primary/40 pl-3 text-muted-foreground italic my-2;
+}

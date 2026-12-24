@@ -1,0 +1,7 @@
+department,policy_name,owner,review_cycle,summary
+People Operations,Remote Work Policy,VP People,Annual,Employees may work remotely up to 4 days per week with core collaboration hours between 10:00 and 15:00 local time.
+People Operations,Annual Leave Allowance,HR Director,Annual,Full-time employees receive 22 paid vacation days plus 10 public holidays and 10 paid sick days per calendar year.
+People Operations,Learning Stipend,L&D Lead,Annual,Each full-time engineer receives $2000 per year for conferences books certifications and technical courses.
+Finance,Travel Reimbursement,Controller,Quarterly,Economy airfare and hotel stays up to $280 per night are reimbursable with itemized receipts submitted within 14 days.
+IT,Hardware Refresh Cycle,IT Manager,Bi-Annual,Company laptops are replaced every 36 months or earlier if battery health drops below 70 percent.
+Security,MFA Mandate,CISO,Quarterly,Phishing-resistant hardware keys or TOTP authenticator apps are mandatory for GitHub Supabase AWS and production VPN access.
