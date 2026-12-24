@@ -248,6 +248,19 @@ async def delete_conversation(
     await session.commit()
 
 
+@router.delete("/conversations/{conversation_id}/messages", status_code=status.HTTP_204_NO_CONTENT)
+async def clear_conversation_messages(
+    conversation_id: UUID,
+    ctx: WorkspaceContext = Depends(get_workspace_context),
+    session: AsyncSession = Depends(get_db),
+):
+    from sqlalchemy import delete as sql_delete
+
+    conv = await _load_conversation_for_user(session, conversation_id, ctx)
+    await session.execute(sql_delete(Message).where(Message.conversation_id == conv.id))
+    await session.commit()
+
+
 @router.post("/chat")
 async def chat_endpoint(
     payload: ChatRequest,
@@ -288,6 +301,11 @@ async def chat_endpoint(
     ).scalars().all()
     history = [{"role": m.role, "content": m.content} for m in prior_msgs if m.role in ("user", "assistant")]
 
+    chosen_mode = payload.retrieval_mode or ctx.workspace.default_retrieval_mode or "hybrid"
+    chosen_temp = payload.temperature if payload.temperature is not None else (
+        float(ctx.workspace.default_temperature) if ctx.workspace.default_temperature is not None else settings.llm_temperature
+    )
+
     # Persist user message unless regenerating
     if not payload.regenerate:
         user_msg = Message(
@@ -295,7 +313,7 @@ async def chat_endpoint(
             conversation_id=conv.id,
             role="user",
             content=payload.message.strip(),
-            retrieval_mode=payload.retrieval_mode,
+            retrieval_mode=chosen_mode,
         )
         session.add(user_msg)
     await session.commit()
@@ -311,7 +329,7 @@ async def chat_endpoint(
         session,
         ctx.workspace.id,
         payload.message,
-        mode=payload.retrieval_mode,
+        mode=chosen_mode,
         collection_id=chosen_collection_id,
         document_ids=payload.document_ids,
         top_k=top_k,
@@ -340,8 +358,8 @@ async def chat_endpoint(
             raise ServiceUnavailableError(
                 "LLM provider is not configured. Set OPENAI_API_KEY (or OPENAI_BASE_URL) in backend environment variables."
             )
-        with trace_rag_call("rag_chat", str(ctx.user.id), str(ctx.workspace.id), {"mode": payload.retrieval_mode}):
-            gen = await llm.generate(prompt_messages, model=model_name)
+        with trace_rag_call("rag_chat", str(ctx.user.id), str(ctx.workspace.id), {"mode": chosen_mode}):
+            gen = await llm.generate(prompt_messages, model=model_name, temperature=chosen_temp)
         total_latency_ms = int((time.monotonic() - t0) * 1000)
         insufficient = detect_insufficient_evidence(gen.content, selected_chunks)
 
@@ -354,7 +372,7 @@ async def chat_endpoint(
             input_tokens=gen.input_tokens,
             output_tokens=gen.output_tokens,
             latency_ms=total_latency_ms,
-            retrieval_mode=payload.retrieval_mode,
+            retrieval_mode=chosen_mode,
             insufficient_evidence=insufficient,
         )
         session.add(assistant_msg)
@@ -433,7 +451,7 @@ async def chat_endpoint(
     conv_id = conv.id
     ws_id = ctx.workspace.id
     user_id = ctx.user.id
-    retrieval_mode = payload.retrieval_mode
+    retrieval_mode = chosen_mode
 
     async def event_generator():
         yield _sse_event(
@@ -466,7 +484,7 @@ async def chat_endpoint(
 
         try:
             with trace_rag_call("rag_chat_stream", str(user_id), str(ws_id), {"mode": retrieval_mode}):
-                async for evt in llm.stream(prompt_messages, model=model_name):
+                async for evt in llm.stream(prompt_messages, model=model_name, temperature=chosen_temp):
                     if evt["type"] == "token":
                         full_text += evt["text"]
                         yield _sse_event("token", {"text": evt["text"]})

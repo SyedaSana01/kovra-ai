@@ -48,6 +48,10 @@ async def ingest_document(
     if doc is None:
         raise ValueError(f"Document {document_id} not found")
 
+    if doc.status == "PROCESSING":
+        logger.info("document_ingestion_skipped_already_processing", document_id=str(document_id))
+        return doc
+
     workspace = await session.get(Workspace, doc.workspace_id)
     target_chunk_size = chunk_size or doc.chunk_size or (workspace.default_chunk_size if workspace else settings.default_chunk_size)
     target_chunk_overlap = chunk_overlap if chunk_overlap is not None else (

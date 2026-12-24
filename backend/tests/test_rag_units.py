@@ -86,9 +86,10 @@ def test_prompt_injection_delimiter_escaping():
 
 
 def test_evaluation_metrics():
-    p, r = compute_retrieval_metrics(["Security Handbook", "Other Doc"], ["security handbook", "company policies"])
+    p, r, mrr = compute_retrieval_metrics(["Other Doc", "Security Handbook"], ["security handbook", "company policies"])
     assert p == 0.5
     assert r == 0.5
+    assert mrr == 0.5
     assert compute_context_relevance("encryption standard", ["AES-256-GCM is our encryption standard"]) == 1.0
     assert compute_faithfulness("AES-256-GCM encryption", ["Our files use AES-256-GCM encryption at rest"]) == 1.0
     assert compute_answer_relevance("vacation days", "Employees receive 22 vacation days.", "22 vacation days per year") > 0.5

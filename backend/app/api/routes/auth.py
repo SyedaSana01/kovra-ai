@@ -194,3 +194,22 @@ async def update_me(
     await session.commit()
     await session.refresh(user)
     return ProfileResponse.model_validate(user)
+
+
+@router.post("/change-password")
+async def change_password(
+    payload: dict,
+    user: Profile = Depends(get_current_user),
+    session: AsyncSession = Depends(get_db),
+):
+    if user.auth_provider == "supabase":
+        raise BadRequestError("Password changes for Supabase Auth accounts are managed via the authentication provider.")
+    current_pw = str(payload.get("current_password") or "")
+    new_pw = str(payload.get("new_password") or "")
+    if len(new_pw) < 8:
+        raise BadRequestError("New password must be at least 8 characters long.")
+    if not user.password_hash or not verify_password(current_pw, user.password_hash):
+        raise UnauthorizedError("Current password is incorrect")
+    user.password_hash = hash_password(new_pw)
+    await session.commit()
+    return {"message": "Password changed successfully."}

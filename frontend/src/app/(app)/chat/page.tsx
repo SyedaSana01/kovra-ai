@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  Download,
   Edit2,
   FileText,
   MessageSquarePlus,
@@ -22,7 +23,7 @@ import {
   ThumbsUp,
   Trash2,
 } from "lucide-react";
-import { apiFetch, streamChat } from "@/lib/api";
+import { apiFetch, downloadDocument, streamChat } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/components/toast-provider";
 import type {
@@ -45,7 +46,7 @@ export default function ChatPage() {
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [selectedCollection, setSelectedCollection] = useState<string>("");
-  const [retrievalMode, setRetrievalMode] = useState<RetrievalMode>("hybrid");
+  const [retrievalMode, setRetrievalMode] = useState<RetrievalMode>(activeWorkspace?.default_retrieval_mode || "hybrid");
 
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
@@ -72,7 +73,10 @@ export default function ChatPage() {
   }, []);
 
   useEffect(() => {
-    if (activeWorkspace) void loadSidebarData();
+    if (activeWorkspace) {
+      if (activeWorkspace.default_retrieval_mode) setRetrievalMode(activeWorkspace.default_retrieval_mode);
+      void loadSidebarData();
+    }
   }, [activeWorkspace, loadSidebarData]);
 
   useEffect(() => {
@@ -107,6 +111,20 @@ export default function ChatPage() {
       toast("Conversation deleted", undefined, "success");
     } catch (err) {
       toast("Delete failed", err instanceof Error ? err.message : undefined, "error");
+    }
+  };
+
+  const handleClearChat = async () => {
+    if (!activeConvId) {
+      setMessages([]);
+      return;
+    }
+    try {
+      await apiFetch(`/conversations/${activeConvId}/messages`, { method: "DELETE" });
+      setMessages([]);
+      toast("Chat history cleared", undefined, "success");
+    } catch (err) {
+      toast("Failed to clear chat", err instanceof Error ? err.message : undefined, "error");
     }
   };
 
@@ -391,9 +409,16 @@ export default function ChatPage() {
               <option value="keyword">Keyword (FTS)</option>
             </Select>
           </div>
-          <Button variant="ghost" size="sm" onClick={handleNewConversation}>
-            <MessageSquarePlus className="h-3.5 w-3.5" /> New Chat
-          </Button>
+          <div className="flex items-center gap-1">
+            {messages.length > 0 && (
+              <Button variant="ghost" size="sm" onClick={() => void handleClearChat()} disabled={streaming}>
+                <Trash2 className="h-3.5 w-3.5" /> Clear
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" onClick={handleNewConversation}>
+              <MessageSquarePlus className="h-3.5 w-3.5" /> New Chat
+            </Button>
+          </div>
         </div>
 
         {warning && (
@@ -476,40 +501,59 @@ export default function ChatPage() {
                                 const cKey = `${msg.id}-${cit.citation_index}`;
                                 const expanded = Boolean(expandedCitations[cKey]);
                                 return (
-                                  <button
+                                  <div
                                     key={cKey}
-                                    type="button"
-                                    onClick={() =>
-                                      setExpandedCitations((prev) => ({ ...prev, [cKey]: !prev[cKey] }))
-                                    }
                                     className="rounded-lg border bg-card p-2.5 text-left transition-colors hover:border-primary/40"
                                   >
-                                    <div className="flex items-center justify-between gap-2">
-                                      <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
-                                        <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-primary/15 font-mono text-[10px] font-semibold text-primary">
-                                          {cit.citation_index}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedCitations((prev) => ({ ...prev, [cKey]: !prev[cKey] }))
+                                      }
+                                      className="w-full text-left"
+                                    >
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
+                                          <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded bg-primary/15 font-mono text-[10px] font-semibold text-primary">
+                                            {cit.citation_index}
+                                          </span>
+                                          <FileText className="h-3 w-3 shrink-0 text-muted-foreground" />
+                                          <span className="truncate">{cit.document_title}</span>
                                         </span>
-                                        <FileText className="h-3 w-3 shrink-0 text-muted-foreground" />
-                                        <span className="truncate">{cit.document_title}</span>
-                                      </span>
-                                      {expanded ? (
-                                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                      ) : (
-                                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                      )}
-                                    </div>
-                                    <div className="mt-1 flex items-center gap-2 text-[10px] text-muted-foreground">
-                                      <span>{cit.page_number ? `Page ${cit.page_number}` : "Section"}</span>
-                                      {cit.score !== undefined && cit.score !== null && (
-                                        <span className="font-mono">score {cit.score.toFixed(2)}</span>
-                                      )}
-                                    </div>
+                                        {expanded ? (
+                                          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                        ) : (
+                                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                        )}
+                                      </div>
+                                      <div className="mt-1 flex items-center gap-2 text-[10px] text-muted-foreground">
+                                        <span>{cit.page_number ? `Page ${cit.page_number}` : "Section"}</span>
+                                        {cit.score !== undefined && cit.score !== null && (
+                                          <span className="font-mono">score {cit.score.toFixed(2)}</span>
+                                        )}
+                                      </div>
+                                    </button>
                                     {expanded && (
-                                      <p className="mt-2 border-t pt-2 text-[11px] leading-relaxed text-muted-foreground">
-                                        {cit.excerpt}
-                                      </p>
+                                      <div className="mt-2 space-y-2 border-t pt-2">
+                                        <p className="text-[11px] leading-relaxed text-muted-foreground">
+                                          {cit.excerpt}
+                                        </p>
+                                        {cit.document_id && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              downloadDocument(cit.document_id as string, cit.document_title).catch((err) =>
+                                                toast("Download failed", err instanceof Error ? err.message : undefined, "error")
+                                              )
+                                            }
+                                            className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                                          >
+                                            <Download className="h-3 w-3" /> Open original document
+                                          </button>
+                                        )}
+                                      </div>
                                     )}
-                                  </button>
+                                  </div>
                                 );
                               })}
                             </div>

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Download,
   Eye,
   FileText,
   FolderPlus,
@@ -11,7 +12,7 @@ import {
   UploadCloud,
   X,
 } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, downloadDocument } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/components/toast-provider";
 import type { DocumentChunk, DocumentCollection, DocumentRecord } from "@/lib/types";
@@ -192,6 +193,27 @@ export default function DocumentsPage() {
     }
   };
 
+  const handleRemoveFromCollection = async (docId: string, collectionId: string) => {
+    try {
+      await apiFetch(`/collections/${collectionId}/documents/${docId}`, { method: "DELETE" });
+      toast("Removed from collection", undefined, "success");
+      await loadData();
+    } catch (err) {
+      toast("Remove failed", err instanceof Error ? err.message : undefined, "error");
+    }
+  };
+
+  const handleDeleteCollection = async (col: DocumentCollection) => {
+    try {
+      await apiFetch(`/collections/${col.id}`, { method: "DELETE" });
+      if (selectedCollection === col.id) setSelectedCollection("");
+      toast("Collection deleted", col.name, "success");
+      await loadData();
+    } catch (err) {
+      toast("Delete failed", err instanceof Error ? err.message : undefined, "error");
+    }
+  };
+
   const openPreview = async (doc: DocumentRecord) => {
     setPreviewDoc(doc);
     setLoadingChunks(true);
@@ -315,17 +337,27 @@ export default function DocumentsPage() {
             All Documents ({docs.length})
           </button>
           {collections.map((c) => (
-            <button
+            <span
               key={c.id}
-              type="button"
-              onClick={() => setSelectedCollection(c.id)}
               className={cn(
-                "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
                 selectedCollection === c.id ? "bg-primary text-primary-foreground border-primary" : "bg-card hover:bg-muted"
               )}
             >
-              {c.name} ({c.document_count})
-            </button>
+              <button type="button" onClick={() => setSelectedCollection(c.id)}>
+                {c.name} ({c.document_count})
+              </button>
+              {canWrite && (
+                <button
+                  type="button"
+                  aria-label={`Delete collection ${c.name}`}
+                  onClick={() => void handleDeleteCollection(c)}
+                  className="ml-0.5 rounded-full opacity-70 hover:opacity-100"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </span>
           ))}
         </div>
       )}
@@ -391,6 +423,29 @@ export default function DocumentsPage() {
                   <td className="px-4 py-3">
                     <p className="font-medium text-foreground">{doc.title}</p>
                     <p className="text-[11px] text-muted-foreground">{doc.original_filename}</p>
+                    {doc.collection_ids.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {doc.collection_ids.map((cid) => {
+                          const col = collections.find((c) => c.id === cid);
+                          if (!col) return null;
+                          return (
+                            <Badge key={cid} variant="outline" className="text-[10px]">
+                              {col.name}
+                              {canWrite && (
+                                <button
+                                  type="button"
+                                  aria-label={`Remove from ${col.name}`}
+                                  onClick={() => void handleRemoveFromCollection(doc.id, cid)}
+                                  className="ml-1 hover:text-destructive"
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </Badge>
+                          );
+                        })}
+                      </div>
+                    )}
                     {doc.error_message && (
                       <p className="mt-1 max-w-md text-[11px] text-destructive">{doc.error_message}</p>
                     )}
@@ -429,6 +484,19 @@ export default function DocumentsPage() {
                           ))}
                         </Select>
                       )}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={() =>
+                          downloadDocument(doc.id, doc.original_filename).catch((err) =>
+                            toast("Download failed", err instanceof Error ? err.message : undefined, "error")
+                          )
+                        }
+                        aria-label="Download original document"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                      </Button>
                       <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => void openPreview(doc)} aria-label="Preview document">
                         <Eye className="h-3.5 w-3.5" />
                       </Button>

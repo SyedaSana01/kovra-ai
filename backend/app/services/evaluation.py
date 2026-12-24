@@ -27,23 +27,31 @@ def _compute_overlap_ratio(source_text: str, reference_text: str) -> float:
 def compute_retrieval_metrics(
     retrieved_titles: list[str],
     expected_titles: list[str],
-) -> tuple[float | None, float | None]:
+) -> tuple[float | None, float | None, float | None]:
+    """Compute (Precision@K, Recall@K, MRR) against expected ground-truth document titles."""
     if not expected_titles:
-        return None, None
+        return None, None, None
     expected_norm = {t.lower().strip() for t in expected_titles if t.strip()}
     if not expected_norm:
-        return None, None
+        return None, None, None
 
     ret_norm = [t.lower().strip() for t in retrieved_titles]
     if not ret_norm:
-        return 0.0, 0.0
+        return 0.0, 0.0, 0.0
 
     relevant_hits = sum(1 for t in ret_norm if any(exp in t or t in exp for exp in expected_norm))
     matched_expected = sum(1 for exp in expected_norm if any(exp in t or t in exp for t in ret_norm))
 
+    first_relevant_rank: int | None = None
+    for rank, t in enumerate(ret_norm, start=1):
+        if any(exp in t or t in exp for exp in expected_norm):
+            first_relevant_rank = rank
+            break
+    mrr = round(1.0 / first_relevant_rank, 4) if first_relevant_rank is not None else 0.0
+
     precision = round(relevant_hits / len(ret_norm), 4)
     recall = round(matched_expected / len(expected_norm), 4)
-    return precision, recall
+    return precision, recall, mrr
 
 
 def compute_faithfulness(answer: str, context_texts: list[str]) -> float:
@@ -65,11 +73,20 @@ def compute_answer_relevance(question: str, answer: str, expected_answer: str | 
     if not answer.strip():
         return 0.0
     if expected_answer and expected_answer.strip():
-        # Combine expected-answer coverage with question term alignment
         exp_score = _compute_overlap_ratio(answer, expected_answer)
         q_score = _compute_overlap_ratio(answer, question)
         return round(0.7 * exp_score + 0.3 * q_score, 4)
     return _compute_overlap_ratio(answer, question)
+
+
+EVAL_METHODOLOGY = {
+    "precision_at_k": "Fraction of top-K retrieved chunks matching at least one expected source document title.",
+    "recall_at_k": "Fraction of expected ground-truth source documents retrieved within top-K results.",
+    "mrr": "Mean Reciprocal Rank: 1 / rank of the first relevant source document (0 if not retrieved in top-K).",
+    "context_relevance": "Mean stop-word-filtered question-term overlap across retrieved context passages.",
+    "answer_relevance": "Weighted term overlap: 0.7 × expected answer coverage + 0.3 × question term alignment.",
+    "faithfulness": "Fraction of non-stop-word terms in the generated answer present in the retrieved context (lexical grounding proxy; pair with human review or LLM-as-judge for semantic factuality).",
+}
 
 
 async def execute_evaluation_run(session: AsyncSession, run_id: UUID) -> EvaluationRun:
@@ -95,6 +112,7 @@ async def execute_evaluation_run(session: AsyncSession, run_id: UUID) -> Evaluat
 
         precisions: list[float] = []
         recalls: list[float] = []
+        mrrs: list[float] = []
         ctx_rels: list[float] = []
         ans_rels: list[float] = []
         faiths: list[float] = []
@@ -124,7 +142,7 @@ async def execute_evaluation_run(session: AsyncSession, run_id: UUID) -> Evaluat
 
             if generate_answers and llm.is_llm_configured():
                 try:
-                    msgs, selected = build_rag_messages(item.question, hits)
+                    msgs, _ = build_rag_messages(item.question, hits)
                     gen = await llm.generate(msgs, model=run.llm_model)
                     generated_answer = gen.content
                     in_tok = gen.input_tokens
@@ -137,7 +155,7 @@ async def execute_evaluation_run(session: AsyncSession, run_id: UUID) -> Evaluat
                 error_msg = "LLM provider not configured; retrieval-only metrics computed."
 
             latency_ms = int((time.monotonic() - t0) * 1000)
-            precision, recall = compute_retrieval_metrics(
+            precision, recall, mrr = compute_retrieval_metrics(
                 retrieved_titles, list(item.expected_document_titles or [])
             )
             ctx_rel = compute_context_relevance(item.question, ctx_texts)
@@ -148,6 +166,8 @@ async def execute_evaluation_run(session: AsyncSession, run_id: UUID) -> Evaluat
                 precisions.append(precision)
             if recall is not None:
                 recalls.append(recall)
+            if mrr is not None:
+                mrrs.append(mrr)
             ctx_rels.append(ctx_rel)
             if ans_rel is not None:
                 ans_rels.append(ans_rel)
@@ -176,6 +196,7 @@ async def execute_evaluation_run(session: AsyncSession, run_id: UUID) -> Evaluat
                     ],
                     retrieval_precision=precision,
                     retrieval_recall=recall,
+                    mrr=mrr,
                     context_relevance=ctx_rel,
                     answer_relevance=ans_rel,
                     faithfulness=faith,
@@ -190,6 +211,7 @@ async def execute_evaluation_run(session: AsyncSession, run_id: UUID) -> Evaluat
         avg = lambda vals: round(sum(vals) / len(vals), 4) if vals else None
         run.avg_precision = avg(precisions)
         run.avg_recall = avg(recalls)
+        run.avg_mrr = avg(mrrs)
         run.avg_context_relevance = avg(ctx_rels)
         run.avg_answer_relevance = avg(ans_rels)
         run.avg_faithfulness = avg(faiths)

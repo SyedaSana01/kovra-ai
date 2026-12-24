@@ -38,6 +38,11 @@ class ResetPasswordRequest(BaseModel):
     new_password: str = Field(min_length=8, max_length=128)
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class ProfileUpdateRequest(BaseModel):
     full_name: str | None = Field(default=None, min_length=1, max_length=120)
     job_title: str | None = Field(default=None, max_length=120)
@@ -68,6 +73,8 @@ class WorkspaceCreateRequest(BaseModel):
     default_chunk_size: int = Field(default=800, ge=200, le=4000)
     default_chunk_overlap: int = Field(default=120, ge=0, le=1000)
     default_top_k: int = Field(default=6, ge=1, le=30)
+    default_retrieval_mode: RetrievalMode = "hybrid"
+    default_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
 
 
 class WorkspaceUpdateRequest(BaseModel):
@@ -78,6 +85,8 @@ class WorkspaceUpdateRequest(BaseModel):
     default_chunk_size: int | None = Field(default=None, ge=200, le=4000)
     default_chunk_overlap: int | None = Field(default=None, ge=0, le=1000)
     default_top_k: int | None = Field(default=None, ge=1, le=30)
+    default_retrieval_mode: RetrievalMode | None = None
+    default_temperature: float | None = Field(default=None, ge=0.0, le=2.0)
 
 
 class WorkspaceResponse(ORMBase):
@@ -90,6 +99,8 @@ class WorkspaceResponse(ORMBase):
     default_chunk_size: int
     default_chunk_overlap: int
     default_top_k: int
+    default_retrieval_mode: RetrievalMode = "hybrid"
+    default_temperature: float = 0.1
     role: RoleType | None = None
     member_count: int = 0
     document_count: int = 0
@@ -202,10 +213,12 @@ class ReprocessDocumentRequest(BaseModel):
 # --- Search ---
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=1000)
-    mode: RetrievalMode = "hybrid"
+    mode: RetrievalMode | None = None
     collection_id: UUID | None = None
     document_ids: list[UUID] | None = None
     file_types: list[str] | None = None
+    date_from: datetime | None = None
+    date_to: datetime | None = None
     top_k: int = Field(default=8, ge=1, le=30)
     min_score: float = Field(default=0.0, ge=0.0, le=1.0)
     rerank: bool = True
@@ -225,6 +238,7 @@ class SearchHit(BaseModel):
     vector_score: float
     keyword_score: float
     score: float
+    created_at: datetime | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -298,8 +312,9 @@ class ChatRequest(BaseModel):
     conversation_id: UUID | None = None
     collection_id: UUID | None = None
     document_ids: list[UUID] | None = None
-    retrieval_mode: RetrievalMode = "hybrid"
+    retrieval_mode: RetrievalMode | None = None
     top_k: int | None = Field(default=None, ge=1, le=20)
+    temperature: float | None = Field(default=None, ge=0.0, le=2.0)
     stream: bool = True
     regenerate: bool = False
 
@@ -397,6 +412,7 @@ class EvalResultResponse(ORMBase):
     retrieved_sources: list[dict[str, Any]]
     retrieval_precision: float | None = None
     retrieval_recall: float | None = None
+    mrr: float | None = None
     context_relevance: float | None = None
     answer_relevance: float | None = None
     faithfulness: float | None = None
@@ -420,6 +436,7 @@ class EvalRunResponse(ORMBase):
     embedding_model: str | None = None
     avg_precision: float | None = None
     avg_recall: float | None = None
+    avg_mrr: float | None = None
     avg_context_relevance: float | None = None
     avg_answer_relevance: float | None = None
     avg_faithfulness: float | None = None

@@ -13,9 +13,10 @@ This repository is pre-configured for production deployment across:
 ## 1. Set Up Supabase (PostgreSQL + pgvector + Storage + Auth)
 
 1. Create a new Supabase project at [supabase.com](https://supabase.com).
-2. Open **SQL Editor** and run the full migration file:
-   [`supabase/migrations/0001_initial_schema.sql`](../supabase/migrations/0001_initial_schema.sql)
-   This enables `pgvector`, `pg_trgm`, creates all tables, HNSW/GIN indexes, hybrid search SQL function, and Row Level Security (RLS) policies.
+2. Open **SQL Editor** and run both migration files in order:
+   - [`supabase/migrations/0001_initial_schema.sql`](../supabase/migrations/0001_initial_schema.sql)
+   - [`supabase/migrations/0002_phase2_enhancements.sql`](../supabase/migrations/0002_phase2_enhancements.sql)
+   This enables `pgvector`, `pg_trgm`, creates all tables, HNSW/GIN indexes, hybrid search SQL function, workspace AI defaults, MRR evaluation columns, and Row Level Security (RLS) policies.
 3. Under **Storage**, create a private bucket named `kovra-documents`.
 4. Under **Authentication → URL Configuration**, add:
    - Site URL: `https://<your-vercel-domain>`

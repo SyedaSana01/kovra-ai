@@ -18,14 +18,17 @@ async def search_knowledge_base(
     ctx: WorkspaceContext = Depends(get_workspace_context),
     session: AsyncSession = Depends(get_db),
 ):
+    chosen_mode = payload.mode or ctx.workspace.default_retrieval_mode or "hybrid"
     hits, latency_ms, embedding_used, warning = await retrieve_chunks(
         session,
         ctx.workspace.id,
         payload.query,
-        mode=payload.mode,
+        mode=chosen_mode,
         collection_id=payload.collection_id,
         document_ids=payload.document_ids,
         file_types=payload.file_types,
+        date_from=payload.date_from,
+        date_to=payload.date_to,
         top_k=payload.top_k,
         min_score=payload.min_score,
         rerank=payload.rerank,
@@ -39,7 +42,7 @@ async def search_knowledge_base(
             latency_ms=latency_ms,
             status="success",
             metadata_={
-                "mode": payload.mode,
+                "mode": chosen_mode,
                 "hits": len(hits),
                 "embedding_used": embedding_used,
             },
@@ -49,7 +52,7 @@ async def search_knowledge_base(
 
     return SearchResponse(
         query=payload.query,
-        mode=payload.mode,
+        mode=chosen_mode,  # type: ignore[arg-type]
         total_hits=len(hits),
         latency_ms=latency_ms,
         embedding_used=embedding_used,
@@ -69,6 +72,7 @@ async def search_knowledge_base(
                 vector_score=h.vector_score,
                 keyword_score=h.keyword_score,
                 score=h.score,
+                created_at=h.created_at,
                 metadata=h.metadata,
             )
             for h in hits

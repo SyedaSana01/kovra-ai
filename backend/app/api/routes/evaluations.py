@@ -20,9 +20,14 @@ from app.schemas.schemas import (
     EvalRunCreateRequest,
     EvalRunResponse,
 )
-from app.services.evaluation import execute_evaluation_run
+from app.services.evaluation import EVAL_METHODOLOGY, execute_evaluation_run
 
 router = APIRouter(prefix="/evaluations", tags=["Evaluations"])
+
+
+@router.get("/methodology")
+async def get_evaluation_methodology():
+    return {"metrics": EVAL_METHODOLOGY}
 
 
 async def _run_eval_bg(run_id: UUID) -> None:

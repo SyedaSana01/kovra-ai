@@ -29,6 +29,8 @@ export interface Workspace {
   default_chunk_size: number;
   default_chunk_overlap: number;
   default_top_k: number;
+  default_retrieval_mode?: RetrievalMode;
+  default_temperature?: number;
   role?: RoleType | null;
   member_count: number;
   document_count: number;
@@ -163,6 +165,7 @@ export interface SearchHit {
   vector_score: number;
   keyword_score: number;
   score: number;
+  created_at?: string | null;
   metadata: Record<string, unknown>;
 }
 
@@ -245,6 +248,7 @@ export interface EvalResult {
   }>;
   retrieval_precision?: number | null;
   retrieval_recall?: number | null;
+  mrr?: number | null;
   context_relevance?: number | null;
   answer_relevance?: number | null;
   faithfulness?: number | null;
@@ -268,6 +272,7 @@ export interface EvalRun {
   embedding_model?: string | null;
   avg_precision?: number | null;
   avg_recall?: number | null;
+  avg_mrr?: number | null;
   avg_context_relevance?: number | null;
   avg_answer_relevance?: number | null;
   avg_faithfulness?: number | null;

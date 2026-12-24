@@ -153,3 +153,23 @@ export async function streamChat(
     }
   }
 }
+
+export async function downloadDocument(documentId: string, filename: string): Promise<void> {
+  const resp = await fetch(`${API_BASE_URL}/api/documents/${documentId}/download`, {
+    method: "GET",
+    headers: buildHeaders(undefined, true),
+  });
+  if (!resp.ok) {
+    const { message, code } = await parseErrorMessage(resp);
+    throw new ApiError(message, resp.status, code);
+  }
+  const blob = await resp.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

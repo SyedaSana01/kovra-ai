@@ -1,17 +1,37 @@
 from __future__ import annotations
 
+import asyncio
+import random
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Protocol
+from typing import Any, Awaitable, Callable, Protocol, TypeVar
 
-from openai import AsyncOpenAI
+from openai import APIConnectionError, APITimeoutError, AsyncOpenAI, InternalServerError, RateLimitError
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.services.chunking import count_tokens
 
 logger = get_logger("kovra.llm")
+T = TypeVar("T")
+
+
+async def _call_with_retry(fn: Callable[[], Awaitable[T]], max_attempts: int = 3) -> T:
+    """Retry transient provider failures (429 rate limits, timeouts, 5xx) with exponential backoff + jitter."""
+    last_exc: Exception | None = None
+    for attempt in range(1, max_attempts + 1):
+        try:
+            return await fn()
+        except (RateLimitError, APITimeoutError, APIConnectionError, InternalServerError) as exc:
+            last_exc = exc
+            if attempt == max_attempts:
+                break
+            delay = min(8.0, (0.75 * (2 ** (attempt - 1))) + random.uniform(0.05, 0.35))
+            logger.warning("llm_provider_retry", attempt=attempt, delay_s=round(delay, 2), error=str(exc)[:140])
+            await asyncio.sleep(delay)
+    assert last_exc is not None
+    raise last_exc
 
 
 @dataclass
@@ -82,7 +102,7 @@ class OpenAICompatibleProvider:
             raise RuntimeError(
                 "LLM provider is not configured. Set OPENAI_API_KEY (or OPENAI_BASE_URL for an OpenAI-compatible server)."
             )
-        kwargs: dict = {"api_key": self.settings.openai_api_key or "not-needed"}
+        kwargs: dict = {"api_key": self.settings.openai_api_key or "not-needed", "timeout": 60.0}
         if self.settings.openai_base_url:
             kwargs["base_url"] = self.settings.openai_base_url
         return AsyncOpenAI(**kwargs)
@@ -92,7 +112,7 @@ class OpenAICompatibleProvider:
             raise RuntimeError(
                 "Embedding provider is not configured. Set OPENAI_API_KEY (or OPENAI_EMBEDDING_BASE_URL)."
             )
-        kwargs: dict = {"api_key": self.settings.openai_api_key or "not-needed"}
+        kwargs: dict = {"api_key": self.settings.openai_api_key or "not-needed", "timeout": 60.0}
         base_url = self.settings.openai_embedding_base_url or self.settings.openai_base_url
         if base_url:
             kwargs["base_url"] = base_url
@@ -115,11 +135,10 @@ class OpenAICompatibleProvider:
 
         for i in range(0, len(texts), batch_size):
             batch = texts[i : i + batch_size]
-            kwargs: dict = {"model": emb_model, "input": batch}
-            # OpenAI v3 embedding models support configurable dimensions
+            kwargs: dict[str, Any] = {"model": emb_model, "input": batch}
             if "text-embedding-3" in emb_model:
                 kwargs["dimensions"] = self.settings.embedding_dimensions
-            resp = await client.embeddings.create(**kwargs)
+            resp = await _call_with_retry(lambda kw=kwargs: client.embeddings.create(**kw))
             ordered = sorted(resp.data, key=lambda d: d.index)
             all_vectors.extend([item.embedding for item in ordered])
             if resp.usage and resp.usage.total_tokens:
@@ -143,11 +162,15 @@ class OpenAICompatibleProvider:
     ) -> LLMGenerationResult:
         client = self._chat_client()
         chosen_model = model or self.settings.llm_model
-        resp = await client.chat.completions.create(
-            model=chosen_model,
-            messages=messages,  # type: ignore[arg-type]
-            temperature=self.settings.llm_temperature if temperature is None else temperature,
-            max_tokens=self.settings.llm_max_tokens if max_tokens is None else max_tokens,
+        temp = self.settings.llm_temperature if temperature is None else temperature
+        mt = self.settings.llm_max_tokens if max_tokens is None else max_tokens
+        resp = await _call_with_retry(
+            lambda: client.chat.completions.create(
+                model=chosen_model,
+                messages=messages,  # type: ignore[arg-type]
+                temperature=temp,
+                max_tokens=mt,
+            )
         )
         content = resp.choices[0].message.content or ""
         in_tok = resp.usage.prompt_tokens if resp.usage else sum(count_tokens(m["content"]) for m in messages)

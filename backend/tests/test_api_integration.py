@@ -224,3 +224,77 @@ async def test_full_auth_workspace_isolation_ingestion_rag_analytics_eval(client
         "/api/auth/login", json={"email": "alice@acme.com", "password": "NewStrongPassword9!"}
     )
     assert login_new.status_code == 200
+
+    # 11. Phase 2: Change password, Document download, Clear chat, Hallucination prevention, AI settings, MRR, Methodology, Security Headers, Delete workspace
+    assert "x-request-id" in {k.lower() for k in login_new.headers.keys()}
+    assert login_new.headers.get("x-content-type-options") == "nosniff"
+    assert login_new.headers.get("x-frame-options") == "DENY"
+
+    dl_ok = await client.get(f"/api/documents/{doc_id}/download", headers=headers_a)
+    assert dl_ok.status_code == 200
+    assert b"AES-256-GCM" in dl_ok.content
+
+    dl_forbidden = await client.get(f"/api/documents/{doc_id}/download", headers=headers_b)
+    assert dl_forbidden.status_code == 404
+
+    meth = await client.get("/api/evaluations/methodology", headers=headers_a)
+    assert meth.status_code == 200
+    assert "mrr" in meth.json()["metrics"]
+    assert run_detail.json()["avg_mrr"] == 1.0
+
+    # Search with upload date filter
+    future_search = await client.post(
+        "/api/search",
+        headers=headers_a,
+        json={"query": "encryption", "date_from": "2099-01-01T00:00:00Z"},
+    )
+    assert future_search.status_code == 200
+    assert future_search.json()["total_hits"] == 0
+
+    # Hallucination prevention (unrelated query in empty workspace B)
+    unrelated_chat = await client.post(
+        "/api/chat",
+        headers=headers_b,
+        json={"message": "What is the secret Mars colonization budget?", "stream": False},
+    )
+    assert unrelated_chat.status_code == 200
+    assert unrelated_chat.json()["message"]["insufficient_evidence"] is True
+
+    # Workspace AI settings persistence
+    ws_upd = await client.patch(
+        f"/api/workspaces/{ws_a}",
+        headers=headers_a,
+        json={"default_retrieval_mode": "keyword", "default_temperature": 0.3},
+    )
+    assert ws_upd.status_code == 200
+    assert ws_upd.json()["default_retrieval_mode"] == "keyword"
+    assert ws_upd.json()["default_temperature"] == 0.3
+
+    # Clear conversation messages
+    clr = await client.delete(f"/api/conversations/{conv_id}/messages", headers=headers_a)
+    assert clr.status_code == 204
+    conv_after = await client.get(f"/api/conversations/{conv_id}", headers=headers_a)
+    assert len(conv_after.json()["messages"]) == 0
+
+    # Change password while authenticated
+    cpw = await client.post(
+        "/api/auth/change-password",
+        headers=headers_a,
+        json={"current_password": "NewStrongPassword9!", "new_password": "FinalStrongPassword0!"},
+    )
+    assert cpw.status_code == 200
+
+    # Owner can delete secondary workspace; viewer cannot delete workspace
+    ws_extra = await client.post("/api/workspaces", headers=headers_a, json={"name": "Disposable WS"})
+    assert ws_extra.status_code == 201
+    ws_extra_id = ws_extra.json()["id"]
+    viewer_del = await client.delete(
+        f"/api/workspaces/{ws_extra_id}",
+        headers={"Authorization": f"Bearer {token_v}", "X-Workspace-Id": ws_extra_id},
+    )
+    assert viewer_del.status_code == 403
+    owner_del = await client.delete(
+        f"/api/workspaces/{ws_extra_id}",
+        headers={"Authorization": f"Bearer {token_a}", "X-Workspace-Id": ws_extra_id},
+    )
+    assert owner_del.status_code == 204

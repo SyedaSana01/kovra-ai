@@ -2,21 +2,24 @@
 
 import React, { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { AlertCircle, FileSearch, FileText } from "lucide-react";
-import { apiFetch } from "@/lib/api";
+import { AlertCircle, Download, FileSearch, FileText } from "lucide-react";
+import { apiFetch, downloadDocument } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/components/toast-provider";
 import type { DocumentCollection, RetrievalMode, SearchResponse } from "@/lib/types";
 import { Badge, Button, Card, EmptyState, Input, Select } from "@/components/ui/primitives";
+import { formatRelativeDate } from "@/lib/utils";
 
 export default function SearchExplorerPage() {
   const { activeWorkspace } = useAuth();
   const { toast } = useToast();
 
   const [query, setQuery] = useState("");
-  const [mode, setMode] = useState<RetrievalMode>("hybrid");
+  const [mode, setMode] = useState<RetrievalMode>(activeWorkspace?.default_retrieval_mode || "hybrid");
   const [collectionId, setCollectionId] = useState("");
   const [fileType, setFileType] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [topK, setTopK] = useState(8);
   const [collections, setCollections] = useState<DocumentCollection[]>([]);
   const [result, setResult] = useState<SearchResponse | null>(null);
@@ -24,6 +27,7 @@ export default function SearchExplorerPage() {
 
   useEffect(() => {
     if (!activeWorkspace) return;
+    if (activeWorkspace.default_retrieval_mode) setMode(activeWorkspace.default_retrieval_mode);
     apiFetch<DocumentCollection[]>("/collections").then(setCollections).catch(() => {});
   }, [activeWorkspace]);
 
@@ -39,6 +43,8 @@ export default function SearchExplorerPage() {
           mode,
           collection_id: collectionId || null,
           file_types: fileType ? [fileType] : null,
+          date_from: dateFrom ? new Date(dateFrom).toISOString() : null,
+          date_to: dateTo ? new Date(`${dateTo}T23:59:59Z`).toISOString() : null,
           top_k: topK,
           rerank: true,
         }),
@@ -48,6 +54,14 @@ export default function SearchExplorerPage() {
       toast("Search failed", err instanceof Error ? err.message : undefined, "error");
     } finally {
       setSearching(false);
+    }
+  };
+
+  const handleOpenSource = async (docId: string, filename: string) => {
+    try {
+      await downloadDocument(docId, filename);
+    } catch (err) {
+      toast("Download failed", err instanceof Error ? err.message : undefined, "error");
     }
   };
 
@@ -93,6 +107,8 @@ export default function SearchExplorerPage() {
               <option value="txt">TXT</option>
               <option value="csv">CSV</option>
             </Select>
+            <Input type="date" aria-label="Uploaded from date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="w-36 h-9 text-xs" />
+            <Input type="date" aria-label="Uploaded to date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="w-36 h-9 text-xs" />
             <Select value={String(topK)} onChange={(e) => setTopK(Number(e.target.value))} aria-label="Top K results">
               <option value="4">Top 4</option>
               <option value="8">Top 8</option>
@@ -155,12 +171,22 @@ export default function SearchExplorerPage() {
                         {hit.page_number ? ` • Page ${hit.page_number}` : ""}
                         {hit.section_title ? ` • ${hit.section_title}` : ""}
                         {` • Chunk #${hit.chunk_index}`}
+                        {hit.created_at ? ` • Uploaded ${formatRelativeDate(hit.created_at)}` : ""}
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
                       <Badge>Score {hit.score.toFixed(3)}</Badge>
                       <Badge variant="outline">Vec {hit.vector_score.toFixed(3)}</Badge>
                       <Badge variant="outline">KW {hit.keyword_score.toFixed(3)}</Badge>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-[11px]"
+                        onClick={() => void handleOpenSource(hit.document_id, hit.original_filename)}
+                      >
+                        <Download className="h-3 w-3" /> Source
+                      </Button>
                     </div>
                   </div>
                   <div className="kovra-prose mt-3 rounded-lg bg-muted/30 p-3.5 text-xs leading-relaxed text-foreground/90">

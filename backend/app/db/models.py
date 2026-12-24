@@ -144,6 +144,8 @@ class Workspace(Base):
     default_chunk_size: Mapped[int] = mapped_column(Integer, nullable=False, default=800)
     default_chunk_overlap: Mapped[int] = mapped_column(Integer, nullable=False, default=120)
     default_top_k: Mapped[int] = mapped_column(Integer, nullable=False, default=6)
+    default_retrieval_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="hybrid")
+    default_temperature: Mapped[float] = mapped_column(Double, nullable=False, default=0.1)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("profiles.id", ondelete="SET NULL"), nullable=True
     )
@@ -471,6 +473,7 @@ class EvaluationRun(Base):
     embedding_model: Mapped[str | None] = mapped_column(String(120), nullable=True)
     avg_precision: Mapped[float | None] = mapped_column(Double, nullable=True)
     avg_recall: Mapped[float | None] = mapped_column(Double, nullable=True)
+    avg_mrr: Mapped[float | None] = mapped_column(Double, nullable=True)
     avg_context_relevance: Mapped[float | None] = mapped_column(Double, nullable=True)
     avg_answer_relevance: Mapped[float | None] = mapped_column(Double, nullable=True)
     avg_faithfulness: Mapped[float | None] = mapped_column(Double, nullable=True)
@@ -505,6 +508,7 @@ class EvaluationResult(Base):
     retrieved_sources: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, nullable=False, default=list)
     retrieval_precision: Mapped[float | None] = mapped_column(Double, nullable=True)
     retrieval_recall: Mapped[float | None] = mapped_column(Double, nullable=True)
+    mrr: Mapped[float | None] = mapped_column(Double, nullable=True)
     context_relevance: Mapped[float | None] = mapped_column(Double, nullable=True)
     answer_relevance: Mapped[float | None] = mapped_column(Double, nullable=True)
     faithfulness: Mapped[float | None] = mapped_column(Double, nullable=True)

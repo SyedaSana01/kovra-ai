@@ -297,6 +297,31 @@ async def get_document_chunks(
     ]
 
 
+from fastapi.responses import Response
+
+
+@router.get("/documents/{document_id}/download")
+async def download_document(
+    document_id: UUID,
+    ctx: WorkspaceContext = Depends(get_workspace_context),
+    session: AsyncSession = Depends(get_db),
+):
+    doc = await session.get(Document, document_id)
+    if not doc or doc.workspace_id != ctx.workspace.id:
+        raise NotFoundError("Document not found")
+    storage = StorageService()
+    try:
+        raw = await storage.download_bytes(doc.storage_path)
+    except FileNotFoundError as exc:
+        raise NotFoundError("Original file not found in storage") from exc
+    safe_name = doc.original_filename.replace('"', "").replace("\n", "")
+    return Response(
+        content=raw,
+        media_type=doc.mime_type or "application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}"'},
+    )
+
+
 @router.post("/documents/{document_id}/reprocess", response_model=DocumentResponse)
 async def reprocess_document(
     document_id: UUID,

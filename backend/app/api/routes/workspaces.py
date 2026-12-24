@@ -72,6 +72,8 @@ async def list_workspaces(
                 default_chunk_size=ws.default_chunk_size,
                 default_chunk_overlap=ws.default_chunk_overlap,
                 default_top_k=ws.default_top_k,
+                default_retrieval_mode=ws.default_retrieval_mode or "hybrid",  # type: ignore[arg-type]
+                default_temperature=float(ws.default_temperature if ws.default_temperature is not None else 0.1),
                 role=role,
                 member_count=m_count,
                 document_count=d_count,
@@ -97,6 +99,8 @@ async def create_workspace(
         default_chunk_size=payload.default_chunk_size,
         default_chunk_overlap=payload.default_chunk_overlap,
         default_top_k=payload.default_top_k,
+        default_retrieval_mode=payload.default_retrieval_mode,
+        default_temperature=payload.default_temperature,
         created_by=user.id,
     )
     session.add(ws)
@@ -115,6 +119,8 @@ async def create_workspace(
         default_chunk_size=ws.default_chunk_size,
         default_chunk_overlap=ws.default_chunk_overlap,
         default_top_k=ws.default_top_k,
+        default_retrieval_mode=ws.default_retrieval_mode or "hybrid",  # type: ignore[arg-type]
+        default_temperature=float(ws.default_temperature if ws.default_temperature is not None else 0.1),
         role="owner",
         member_count=1,
         document_count=0,
@@ -147,6 +153,10 @@ async def update_workspace(
         ws.default_chunk_overlap = payload.default_chunk_overlap
     if payload.default_top_k is not None:
         ws.default_top_k = payload.default_top_k
+    if payload.default_retrieval_mode is not None:
+        ws.default_retrieval_mode = payload.default_retrieval_mode
+    if payload.default_temperature is not None:
+        ws.default_temperature = payload.default_temperature
 
     if ws.default_chunk_overlap >= ws.default_chunk_size:
         raise BadRequestError("Chunk overlap must be smaller than chunk size")
@@ -163,9 +173,23 @@ async def update_workspace(
         default_chunk_size=ws.default_chunk_size,
         default_chunk_overlap=ws.default_chunk_overlap,
         default_top_k=ws.default_top_k,
+        default_retrieval_mode=ws.default_retrieval_mode or "hybrid",  # type: ignore[arg-type]
+        default_temperature=float(ws.default_temperature if ws.default_temperature is not None else 0.1),
         role=ctx.role,  # type: ignore[arg-type]
         created_at=ws.created_at,
     )
+
+
+@router.delete("/{workspace_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_workspace(
+    workspace_id: UUID,
+    ctx: WorkspaceContext = Depends(require_roles(["owner"])),
+    session: AsyncSession = Depends(get_db),
+):
+    if ctx.workspace.id != workspace_id:
+        raise NotFoundError("Workspace not found or mismatch with X-Workspace-Id")
+    await session.delete(ctx.workspace)
+    await session.commit()
 
 
 @router.get("/{workspace_id}/members", response_model=list[WorkspaceMemberResponse])
