@@ -2,6 +2,8 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth-context";
 import {
   Activity,
   ArrowRight,
@@ -162,12 +164,27 @@ const FAQS = [
 ];
 
 export default function LandingPage() {
+  const router = useRouter();
+  const { loginDemo } = useAuth();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [demoBusy, setDemoBusy] = useState(false);
+
+  const handleLaunchDemo = async () => {
+    setDemoBusy(true);
+    try {
+      await loginDemo();
+      router.push("/dashboard");
+    } catch {
+      router.push("/login");
+    } finally {
+      setDemoBusy(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-background text-foreground">
       {/* 1. Navigation bar */}
-      <header className="sticky top-0 z-50 border-b bg-background/80 backdrop-blur-md">
+      <header className="sticky top-0 z-50 border-b border-border/70 bg-background/75 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link href="/" aria-label="Kovra AI Home">
             <KovraLogo />
@@ -185,45 +202,52 @@ export default function LandingPage() {
             <Link href="/login">
               <Button variant="ghost" size="sm">Sign in</Button>
             </Link>
-            <Link href="/signup">
-              <Button size="sm">
-                Get Started <ArrowRight className="h-3.5 w-3.5" />
-              </Button>
-            </Link>
+            <Button size="sm" loading={demoBusy} onClick={() => void handleLaunchDemo()}>
+              Try Live Demo <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
           </div>
         </div>
       </header>
 
       <main>
         {/* 2. Hero section */}
-        <section className="mx-auto max-w-7xl px-4 pb-16 pt-20 text-center sm:px-6 lg:px-8 lg:pt-28">
-          <Badge variant="outline" className="mb-6 px-3 py-1 text-xs">
-            <Sparkles className="h-3 w-3 text-primary" />
-            Enterprise AI Knowledge Management Platform
-          </Badge>
-          <h1 className="mx-auto max-w-4xl text-4xl font-semibold tracking-tight sm:text-6xl">
-            Your Organization&apos;s Intelligence,{" "}
-            <span className="text-primary">Unified.</span>
-          </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-            Kovra AI turns scattered PDFs, policies, engineering docs, and datasets into a secure,
-            citation-backed knowledge assistant powered by hybrid RAG and PostgreSQL pgvector.
-          </p>
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-            <Link href="/signup">
-              <Button size="lg">
-                Launch Workspace <ArrowRight className="h-4 w-4" />
+        <section className="relative overflow-hidden pb-16 pt-20 text-center lg:pt-28">
+          {/* Subtle architectural dot grid + spotlight */}
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(hsl(var(--border))_1px,transparent_1px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-60" />
+          <div className="pointer-events-none absolute inset-x-0 -top-24 mx-auto h-72 max-w-3xl rounded-full bg-primary/15 blur-3xl" />
+
+          <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <Badge variant="outline" className="mb-6 border-primary/25 bg-primary/5 px-3.5 py-1 text-xs shadow-sm backdrop-blur">
+              <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              Enterprise AI Knowledge Management Platform
+            </Badge>
+            <h1 className="mx-auto max-w-4xl text-4xl font-semibold tracking-tight sm:text-6xl lg:text-[4.25rem] lg:leading-[1.06]">
+              Your Organization&apos;s Intelligence,{" "}
+              <span className="bg-gradient-to-r from-primary via-blue-500 to-indigo-500 bg-clip-text text-transparent">
+                Unified.
+              </span>
+            </h1>
+            <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+              Turn scattered PDFs, policies, engineering docs, and CSV datasets into a secure,
+              citation-backed AI assistant powered by hybrid RAG retrieval, real-time streaming, and automated evaluation.
+            </p>
+            <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+              <Button size="lg" loading={demoBusy} onClick={() => void handleLaunchDemo()} className="shadow-lg shadow-primary/20">
+                <Sparkles className="h-4 w-4" /> Launch Live Demo
               </Button>
-            </Link>
-            <a href="#architecture">
-              <Button variant="outline" size="lg">
-                Explore Architecture
-              </Button>
-            </a>
+              <Link href="/signup">
+                <Button variant="outline" size="lg" className="bg-background/70 backdrop-blur">
+                  Create Free Workspace <ArrowRight className="h-4 w-4" />
+                </Button>
+              </Link>
+            </div>
+            <div className="mt-10 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-xs text-muted-foreground">
+              <span className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-500" /> PDF, DOCX, TXT, CSV &amp; MD</span>
+              <span className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-500" /> Hybrid BM25 + Vector RRF</span>
+              <span className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-500" /> Workspace RBAC &amp; Citations</span>
+              <span className="flex items-center gap-1.5"><Check className="h-3.5 w-3.5 text-emerald-500" /> Real Live Analytics &amp; Evals</span>
+            </div>
           </div>
-          <p className="mt-4 text-xs text-muted-foreground">
-            Open-architecture FastAPI + Next.js + pgvector + Supabase Auth &amp; Storage
-          </p>
         </section>
 
         {/* 3. Interactive AI assistant preview */}

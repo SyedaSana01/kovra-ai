@@ -12,6 +12,7 @@ interface AuthContextValue {
   loading: boolean;
   authMode: "supabase" | "local";
   login: (email: string, password: string) => Promise<void>;
+  loginDemo: () => Promise<void>;
   register: (payload: { email: string; password: string; full_name: string; workspace_name?: string }) => Promise<void>;
   logout: () => Promise<void>;
   refreshWorkspaces: () => Promise<Workspace[]>;
@@ -116,6 +117,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [refreshWorkspaces]
   );
 
+  const loginDemo = useCallback(async () => {
+    const res = await apiFetch<AuthResponse>("/auth/demo", { method: "POST" });
+    localStorage.setItem(TOKEN_KEY, res.access_token);
+    if (res.default_workspace_id) {
+      localStorage.setItem(WORKSPACE_KEY, res.default_workspace_id);
+    }
+    setUser(res.user);
+    await refreshWorkspaces();
+  }, [refreshWorkspaces]);
+
   const register = useCallback(
     async (payload: { email: string; password: string; full_name: string; workspace_name?: string }) => {
       if (isSupabaseConfigured) {
@@ -192,6 +203,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         authMode,
         login,
+        loginDemo,
         register,
         logout,
         refreshWorkspaces,

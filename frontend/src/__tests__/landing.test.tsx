@@ -4,12 +4,15 @@ import { describe, expect, it } from "vitest";
 import { InteractiveAssistantPreview } from "@/components/landing/interactive-preview";
 import LandingPage from "@/app/page";
 import { ThemeProvider } from "@/components/theme-provider";
+import { AuthProvider } from "@/lib/auth-context";
 
 describe("Kovra AI Landing Page & Interactive Preview", () => {
   it("renders Kovra AI headline, tagline, and major sections", () => {
     render(
       <ThemeProvider>
-        <LandingPage />
+        <AuthProvider>
+          <LandingPage />
+        </AuthProvider>
       </ThemeProvider>
     );
     expect(screen.getAllByText(/Your Organization's Intelligence/i).length).toBeGreaterThanOrEqual(1);

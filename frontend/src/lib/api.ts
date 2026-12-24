@@ -1,6 +1,6 @@
 import type { Citation, RetrievalMode } from "./types";
 
-export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
+export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 
 export const TOKEN_KEY = "kovra_access_token";
 export const WORKSPACE_KEY = "kovra_workspace_id";
